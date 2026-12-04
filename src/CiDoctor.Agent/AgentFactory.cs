@@ -1,0 +1,47 @@
+using System.ClientModel;
+using Microsoft.Agents.AI;
+using OpenAI;
+using OpenAI.Chat; // aici e extensia AsAIAgent(ChatClient) din Microsoft.Agents.AI.OpenAI
+
+namespace CiDoctor.Agent;
+
+/// <summary>
+/// Singurul loc în care se construiește agentul. Pașii următori adaugă aici tools,
+/// bugetul de iterații (C2) și aprobarea (C4).
+/// </summary>
+public static class AgentFactory
+{
+    public static AIAgent Create(AzureOpenAISettings settings, string instructions)
+    {
+        // Azure OpenAI expune un API compatibil OpenAI la <resursa>/openai/v1/,
+        // deci folosim clientul OpenAI standard, autentificat cu cheia Azure.
+        var client = new OpenAIClient(
+            new ApiKeyCredential(settings.ApiKey),
+            new OpenAIClientOptions { Endpoint = settings.V1Endpoint });
+
+        return client
+            .GetChatClient(settings.Deployment)
+            .AsAIAgent(instructions: instructions, name: "CIDoctor");
+    }
+}
+
+/// <summary>Setările citite din user-secrets / variabile de mediu.</summary>
+public sealed record AzureOpenAISettings(string Endpoint, string ApiKey, string Deployment)
+{
+    /// <summary>
+    /// Acceptă atât rădăcina resursei (https://x.openai.azure.com/), cât și forma completă
+    /// (https://x.openai.azure.com/openai/v1/) și o normalizează la cea completă.
+    /// </summary>
+    public Uri V1Endpoint
+    {
+        get
+        {
+            var root = Endpoint.TrimEnd('/');
+            if (!root.EndsWith("/openai/v1", StringComparison.OrdinalIgnoreCase))
+            {
+                root += "/openai/v1";
+            }
+            return new Uri(root + "/");
+        }
+    }
+}

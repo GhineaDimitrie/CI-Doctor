@@ -66,8 +66,10 @@ workflow GitHub Actions. Structura de mai sus se creează **treptat**, doar cân
   Nu ghici. Exemplele relevante per criteriu sunt în `docs/CERINTE.md`.
 - **Explică pe măsură ce scrii**: după fiecare pas, fiecare fișier nou în max 5 rânduri, apoi
   3 întrebări „ce se întâmplă dacă…” fără răspuns.
-- **Nu face commit și nu face push.** La final de pas propui mesajul de commit și comenzile
-  (cu `git add` pe fișiere explicite, nu `git add .`).
+- **Verifică singur** ce a făcut Dimi (setări, rulare) în loc să-i ceri să-ți raporteze; nu afișa
+  niciodată secrete (maschează cheia când listezi user-secrets).
+- **Commit și push le face Claude**, la finalul fiecărui pas verificat, cu `git add` pe fișiere
+  explicite (nu `git add .`; `START-CI-Doctor.md` nu intră). După commit explică ce s-a commis și de ce.
 - **Spune direct** dacă se cere ceva în afara propunerii sau dacă se deviază de la pasul curent.
 - La finalul fiecărui pas actualizează „Stare curentă” de mai jos.
 - Pentru fiecare componentă a unui coleg, când e gata: `docs/explicatii/<nume>.md` — ce face, cum
@@ -96,14 +98,26 @@ OpenAI (pasul 1, le pune el în user-secrets); token GitHub fine-grained limitat
 
 ## Stare curentă
 
-_Actualizat la finalul pasului 0 (2026-12-04)._
+_Actualizat la pasul 1 (2026-12-04)._
 
-- **Gata:** pasul 0 — `docs/CERINTE.md`, `docs/PROPUNERE.md`, `CLAUDE.md`, `.gitignore`.
-- **Urmează:** pasul 1 — consolă + agent MAF conectat la Azure OpenAI, fără tools, cu streaming.
+- **Gata:** pasul 0. Pasul 1 — `CiDoctor.slnx`, `src/CiDoctor.Agent` (Program.cs, AgentFactory.cs,
+  Prompts/SystemPrompt.md); verificat cu Azure: răspuns în streaming, sesiunea ține minte conversația.
+  Deployment folosit: `gpt-5.4-mini`; endpoint = „OpenAI endpoint” din pagina cursului (nu cel Foundry).
+  Deployment-uri de chat disponibile: gpt-5-nano, gpt-5.4-nano, gpt-5.4-mini, gpt-6-luna
+  (gpt-6-luna = candidat pentru comparația între modele de la C9).
+- **Urmează:** pasul 2 — repo-ul `ci-doctor-demo` (bibliotecă + teste xUnit + workflow).
 - **Decizii luate:**
   - Stack: C# / .NET 10 + MAF + Azure OpenAI; interfață consolă.
   - Pattern de reasoning: ReAct prin invocarea automată de funcții din MAF (fără buclă manuală).
   - Repo-ul demo e separat de proiectul principal.
+  - Pachete: `Microsoft.Agents.AI.OpenAI` 1.28.0 (aduce `OpenAI` 2.14), Configuration.UserSecrets
+    + EnvironmentVariables 11.0.0. **Fără** `Azure.AI.OpenAI` (2.1.0 e făcut pe OpenAI 2.1 → risc
+    de incompatibilitate la rulare). Conexiune: `OpenAIClient` + `ApiKeyCredential` pe
+    `<resursă>/openai/v1/` (API-ul v1 al Azure OpenAI); `AsAIAgent` e în namespace-ul `OpenAI.Chat`.
+  - Configurare: `AzureOpenAI:Endpoint`, `AzureOpenAI:ApiKey`, `AzureOpenAI:Deployment`
+    (user-secrets; variabilele de mediu `AzureOpenAI__*` le suprascriu).
+  - Istoricul conversației: `AgentSession` (din `agent.CreateSessionAsync()`), streaming cu
+    `agent.RunStreamingAsync(input, session)`.
 - **Probleme deschise:**
   - Termenul propunerii era 15 noiembrie 2026 — Dimi verifică separat cu titularul.
   - Etapa I de evaluare: sfârșit S9 — prioritate pe ceva funcțional cât mai repede.
