@@ -105,7 +105,14 @@ _Actualizat la pasul 1 (2026-12-04)._
   Deployment folosit: `gpt-5.4-mini`; endpoint = „OpenAI endpoint” din pagina cursului (nu cel Foundry).
   Deployment-uri de chat disponibile: gpt-5-nano, gpt-5.4-nano, gpt-5.4-mini, gpt-6-luna
   (gpt-6-luna = candidat pentru comparația între modele de la C9).
-- **Urmează:** pasul 2 — repo-ul `ci-doctor-demo` (bibliotecă + teste xUnit + workflow).
+- Pasul 2 — repo public `GhineaDimitrie/ci-doctor-demo`, clonat local în `../ci-doctor-demo`
+  (lângă CI-Doctor, nu în el). Bibliotecă `Invoicing` (LineItem, DiscountPolicy, InvoiceCalculator),
+  10 teste xUnit, workflow `.github/workflows/ci.yml` (restore → build → test, .NET 10).
+  `main` verde. Branch `bug/s1-discount` (cazul S1): `DiscountPolicy.DiscountFor` folosește `>` în loc
+  de `>=` → pică `Calculate_ExactlyAtThreshold_AppliesDiscount` (Expected 100, Actual 0); commit cu
+  mesaj neutru „Ajustare conditie reducere pentru comenzi mari”. Token-ul `gh` are scope `workflow`.
+- **Urmează:** pasul 3 — tools `get_failed_run` + `get_job_logs` (Octokit; token fine-grained
+  limitat la `ci-doctor-demo`, în user-secrets).
 - **Decizii luate:**
   - Stack: C# / .NET 10 + MAF + Azure OpenAI; interfață consolă.
   - Pattern de reasoning: ReAct prin invocarea automată de funcții din MAF (fără buclă manuală).
