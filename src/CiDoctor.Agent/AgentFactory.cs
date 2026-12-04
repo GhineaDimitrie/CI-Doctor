@@ -1,17 +1,18 @@
 using System.ClientModel;
 using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat; // aici e extensia AsAIAgent(ChatClient) din Microsoft.Agents.AI.OpenAI
 
 namespace CiDoctor.Agent;
 
 /// <summary>
-/// Singurul loc în care se construiește agentul. Pașii următori adaugă aici tools,
+/// Singurul loc în care se construiește agentul. Pașii următori adaugă aici
 /// bugetul de iterații (C2) și aprobarea (C4).
 /// </summary>
 public static class AgentFactory
 {
-    public static AIAgent Create(AzureOpenAISettings settings, string instructions)
+    public static AIAgent Create(AzureOpenAISettings settings, string instructions, IList<AITool> tools)
     {
         // Azure OpenAI expune un API compatibil OpenAI la <resursa>/openai/v1/,
         // deci folosim clientul OpenAI standard, autentificat cu cheia Azure.
@@ -19,9 +20,11 @@ public static class AgentFactory
             new ApiKeyCredential(settings.ApiKey),
             new OpenAIClientOptions { Endpoint = settings.V1Endpoint });
 
+        // Cu tools, MAF face singur bucla ReAct: model → apel de tool → rezultat → model ...
+        // Noi NU scriem altă buclă peste ea.
         return client
             .GetChatClient(settings.Deployment)
-            .AsAIAgent(instructions: instructions, name: "CIDoctor");
+            .AsAIAgent(instructions: instructions, name: "CIDoctor", tools: tools);
     }
 }
 

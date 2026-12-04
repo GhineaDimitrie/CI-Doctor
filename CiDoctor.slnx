@@ -1,5 +1,9 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/CiDoctor.Agent/CiDoctor.Agent.csproj" />
+    <Project Path="src/CiDoctor.Tools/CiDoctor.Tools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CiDoctor.Tools.Tests/CiDoctor.Tools.Tests.csproj" />
   </Folder>
 </Solution>

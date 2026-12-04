@@ -1,49 +1,60 @@
 ﻿using System.ClientModel;
+using System.Text.Json;
 using CiDoctor.Agent;
+using CiDoctor.Tools;
 using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 Console.InputEncoding = System.Text.Encoding.UTF8;
 
-// 1. Configurația: user-secrets (dezvoltare) + variabile de mediu (suprascriu, ex. AzureOpenAI__ApiKey).
-//    Nimic din toate astea nu stă în repo.
+// 1. Configurația, în ordinea priorității crescătoare:
+//    appsettings.json (setări publice: owner/repo) → user-secrets (chei) → variabile de mediu.
+//    Secretele nu stau în repo.
 IConfiguration config = new ConfigurationBuilder()
+    .SetBasePath(AppContext.BaseDirectory)
+    .AddJsonFile("appsettings.json", optional: false)
     .AddUserSecrets<Program>()
     .AddEnvironmentVariables()
     .Build();
 
-string[] required = ["AzureOpenAI:Endpoint", "AzureOpenAI:ApiKey", "AzureOpenAI:Deployment"];
+string[] required =
+[
+    "AzureOpenAI:Endpoint", "AzureOpenAI:ApiKey", "AzureOpenAI:Deployment",
+    "GitHub:Owner", "GitHub:Repo", "GitHub:Token",
+];
 var missing = required.Where(k => string.IsNullOrWhiteSpace(config[k])).ToList();
 if (missing.Count > 0)
 {
-    Console.ForegroundColor = ConsoleColor.Red;
-    Console.WriteLine("Lipsesc setări de configurare: " + string.Join(", ", missing));
+    WriteColored(ConsoleColor.Red, "Lipsesc setări de configurare: " + string.Join(", ", missing) + "\n");
     Console.WriteLine("Setează-le cu: dotnet user-secrets set \"<cheie>\" \"<valoare>\" --project src/CiDoctor.Agent");
-    Console.ResetColor();
     return 1;
 }
 
 // Trim: un spațiu copiat din greșeală în user-secrets nu trebuie să strice conexiunea.
-var settings = new AzureOpenAISettings(
+var azure = new AzureOpenAISettings(
     config["AzureOpenAI:Endpoint"]!.Trim(),
     config["AzureOpenAI:ApiKey"]!.Trim(),
     config["AzureOpenAI:Deployment"]!.Trim());
 
-// 2. Agentul și sesiunea (sesiunea ține istoricul conversației între întrebări).
+var github = new GitHubSettings(
+    config["GitHub:Owner"]!.Trim(),
+    config["GitHub:Repo"]!.Trim(),
+    config["GitHub:Token"]!.Trim());
+
+// 2. Agentul (cu tools) și sesiunea (istoricul conversației).
 var instructions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Prompts", "SystemPrompt.md"));
-AIAgent agent = AgentFactory.Create(settings, instructions);
+AIAgent agent = AgentFactory.Create(azure, instructions, GitHubTools.Create(github));
 AgentSession session = await agent.CreateSessionAsync();
 
-Console.WriteLine($"CI Doctor pornit (deployment: {settings.Deployment}). Scrie 'exit' ca să ieși.");
+Console.WriteLine($"CI Doctor pornit (deployment: {azure.Deployment}, repo: {github.Owner}/{github.Repo}). Scrie 'exit' ca să ieși.");
 
 // 3. Bucla de chat a consolei. NU e o buclă ReAct: o iterație = o întrebare de la om.
-//    Iterațiile model ↔ tools (de la pasul 3) le face MAF în interiorul RunStreamingAsync.
+//    Iterațiile model ↔ tools le face MAF în interiorul RunStreamingAsync.
 while (true)
 {
-    Console.ForegroundColor = ConsoleColor.Cyan;
-    Console.Write("\nTu: ");
-    Console.ResetColor();
+    WriteColored(ConsoleColor.Cyan, "\nTu: ");
     var input = Console.ReadLine();
 
     if (input is null || input.Trim().Equals("exit", StringComparison.OrdinalIgnoreCase))
@@ -55,33 +66,92 @@ while (true)
         continue;
     }
 
-    Console.ForegroundColor = ConsoleColor.Green;
-    Console.Write("CI Doctor: ");
-    Console.ResetColor();
+    WriteColored(ConsoleColor.Green, "CI Doctor: ");
 
     try
     {
-        // Streaming: fiecare update conține o bucată de text, afișată imediat.
+        // Streaming: fiecare update poate conține text, un apel de tool sau rezultatul unui tool.
+        var toolNames = new Dictionary<string, string>();
         await foreach (var update in agent.RunStreamingAsync(input, session))
         {
-            Console.Write(update.Text);
+            foreach (var content in update.Contents)
+            {
+                switch (content)
+                {
+                    case FunctionCallContent call:
+                        toolNames[call.CallId] = call.Name;
+                        WriteColored(ConsoleColor.DarkYellow, $"\n  [tool] {call.Name}({FormatArgs(call.Arguments)})\n");
+                        break;
+                    case FunctionResultContent result:
+                        WriteColored(ConsoleColor.DarkYellow,
+                            $"  [rezultat] {toolNames.GetValueOrDefault(result.CallId, "?")}: {Summarize(result)}\n");
+                        break;
+                    case TextContent text:
+                        Console.Write(text.Text);
+                        break;
+                }
+            }
         }
         Console.WriteLine();
     }
     catch (ClientResultException ex)
     {
         // Erori de la serviciu (cheie greșită 401, deployment inexistent 404, limită 429...).
-        Console.ForegroundColor = ConsoleColor.Red;
-        Console.WriteLine($"\n[Eroare Azure OpenAI {ex.Status}] {ex.Message}");
-        Console.ResetColor();
+        WriteColored(ConsoleColor.Red, $"\n[Eroare Azure OpenAI {ex.Status}] {ex.Message}\n");
     }
     catch (HttpRequestException ex)
     {
         // Endpoint greșit sau fără conexiune la internet.
-        Console.ForegroundColor = ConsoleColor.Red;
-        Console.WriteLine($"\n[Eroare de rețea] {ex.Message}");
-        Console.ResetColor();
+        WriteColored(ConsoleColor.Red, $"\n[Eroare de rețea] {ex.Message}\n");
     }
 }
 
 return 0;
+
+static void WriteColored(ConsoleColor color, string text)
+{
+    Console.ForegroundColor = color;
+    Console.Write(text);
+    Console.ResetColor();
+}
+
+static string FormatArgs(IDictionary<string, object?>? args) =>
+    args is null || args.Count == 0 ? "" : string.Join(", ", args.Select(a => $"{a.Key}: {a.Value}"));
+
+// O linie scurtă despre rezultat: ok / eroare, fără tot JSON-ul (pe acela îl vede modelul).
+static string Summarize(FunctionResultContent result)
+{
+    if (result.Exception is not null)
+    {
+        return "excepție: " + result.Exception.Message;
+    }
+
+    var json = result.Result switch
+    {
+        JsonElement e => e.GetRawText(),
+        null => "null",
+        var other => JsonSerializer.Serialize(other),
+    };
+
+    try
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind == JsonValueKind.Object &&
+            (root.TryGetProperty("ok", out var ok) || root.TryGetProperty("Ok", out ok)))
+        {
+            if (ok.ValueKind == JsonValueKind.True)
+            {
+                return $"ok ({json.Length} caractere)";
+            }
+            var error = root.TryGetProperty("error", out var e) || root.TryGetProperty("Error", out e) ? e.ToString() : json;
+            return "eroare → " + error;
+        }
+    }
+    catch (JsonException)
+    {
+        // Nu e JSON: îl afișăm ca text mai jos.
+    }
+
+    return json.Length > 200 ? json[..200] + "..." : json;
+}

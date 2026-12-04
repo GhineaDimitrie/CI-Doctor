@@ -111,8 +111,15 @@ _Actualizat la pasul 1 (2026-12-04)._
   `main` verde. Branch `bug/s1-discount` (cazul S1): `DiscountPolicy.DiscountFor` folosește `>` în loc
   de `>=` → pică `Calculate_ExactlyAtThreshold_AppliesDiscount` (Expected 100, Actual 0); commit cu
   mesaj neutru „Ajustare conditie reducere pentru comenzi mari”. Token-ul `gh` are scope `workflow`.
-- **Urmează:** pasul 3 — tools `get_failed_run` + `get_job_logs` (Octokit; token fine-grained
-  limitat la `ci-doctor-demo`, în user-secrets).
+- Pasul 3 — `src/CiDoctor.Tools` (Octokit 14.0.0): `get_failed_run(branch?)`, `get_job_logs(jobId)`,
+  `GitHubCall` (retry max 2 doar pe 429/5xx/timeout/rețea, timeout 15 s pe client), `ToolResult`
+  (ok/data/error/retryable), `LogTrimmer` (±40 rânduri în jurul primului `[FAIL]` / `error CSxxxx:` /
+  `##[error]` / `Failed! -`, fără timestamp-uri, max 12k caractere). Owner/repo din
+  `appsettings.json`, NU parametri de tool. `tests/CiDoctor.Tools.Tests`: 17 teste unitare (fără
+  rețea). Consola afișează `[tool] ...` și `[rezultat] ...` în streaming. Verificat end-to-end pe
+  `bug/s1-discount`: agentul găsește testul, Expected 100 / Actual 0 și bănuiește pragul de reducere.
+  Token GitHub `GitHub:Token` în user-secrets: fine-grained, doar `ci-doctor-demo`, Actions: Read.
+- **Urmează:** pasul 4 — GitHub MCP Server (Docker): list_commits, get_commit_diff, read_file (C8, M3).
 - **Decizii luate:**
   - Stack: C# / .NET 10 + MAF + Azure OpenAI; interfață consolă.
   - Pattern de reasoning: ReAct prin invocarea automată de funcții din MAF (fără buclă manuală).
