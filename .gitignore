@@ -1,0 +1,63 @@
+# --- Secrete (nu intră niciodată în repo) ---
+.env
+.env.*
+secrets*.json
+*.pfx
+*.pem
+
+# --- Build .NET ---
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]64/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+publish/
+
+# --- Fișiere de utilizator / IDE ---
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+.vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.DotSettings.user
+
+# --- Teste și acoperire ---
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# --- NuGet ---
+*.nupkg
+*.snupkg
+**/packages/*
+!**/packages/build/
+project.lock.json
+project.fragment.lock.json
+
+# --- SQLite (memoria agentului, pasul 10) ---
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# --- Sistem de operare ---
+.DS_Store
+Thumbs.db
+desktop.ini
