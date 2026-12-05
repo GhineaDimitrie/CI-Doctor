@@ -12,8 +12,14 @@ fără rețea și deschide un Pull Request pe un branch `ci-doctor/*`. Merge-ul 
 umană; ce nu poate repara (flaky, cauză negăsită, infrastructură) escaladează printr-un issue
 `needs-human`. Lucrează doar pe repo-ul demo `GhineaDimitrie/ci-doctor-demo`.
 
-Echipa 5: **M1 Dimi** (nucleu, tools, C2, sandbox — scrie tot codul), **M2 Raul** (C4 HITL, C10
-Securitate), **M3 Florin** (C9 Evaluare, C8 MCP, C3 Memory rezervă).
+Echipa 5 — responsabilități pe componente, fiecare cu commit-urile pașilor lui:
+
+| Membru | Componente | Pași |
+|---|---|---|
+| **M1 Dimi** | nucleul agentului, tools GitHub, C2 Reasoning, sandbox | 0–3, 5, 6 |
+| **M2 Raul** | C4 HITL (aprobare, respingere, escaladare), C10 Securitate | 7, 8 |
+| **M3 Florin** | C8 MCP, C9 Evaluare, C3 Memory (rezervă) | 4, 9, 10 |
+| toți | README, diagramă, prezentare | 11 |
 
 ## Stack și structură
 
@@ -68,8 +74,12 @@ workflow GitHub Actions. Structura de mai sus se creează **treptat**, doar cân
   3 întrebări „ce se întâmplă dacă…” fără răspuns.
 - **Verifică singur** ce a făcut Dimi (setări, rulare) în loc să-i ceri să-ți raporteze; nu afișa
   niciodată secrete (maschează cheia când listezi user-secrets).
-- **Commit și push le face Claude**, la finalul fiecărui pas verificat, cu `git add` pe fișiere
-  explicite (nu `git add .`; `START-CI-Doctor.md` nu intră). După commit explică ce s-a commis și de ce.
+- **Commit-uri**: la finalul fiecărui pas verificat, cu `git add` pe fișiere explicite (nu `git add .`;
+  `START-CI-Doctor.md` nu intră). După commit explică ce s-a commis și de ce.
+  - Pașii lui M1 (și 11): Claude face commit + push pe `main`.
+  - Pașii 7–10 (M2, M3): Claude face commit doar pe branch-ul local `integrare`, **fără push**; backup
+    periodic cu `git bundle` în afara repo-ului. La final se generează câte un patch per pas, iar
+    responsabilul îl aplică, rulează testele și face el commit + push, în ordinea 7 → 8 → 9 → 10 → 11.
 - **Spune direct** dacă se cere ceva în afara propunerii sau dacă se deviază de la pasul curent.
 - La finalul fiecărui pas actualizează „Stare curentă” de mai jos.
 - Pentru fiecare componentă a unui coleg, când e gata: `docs/explicatii/<nume>.md` — ce face, cum
