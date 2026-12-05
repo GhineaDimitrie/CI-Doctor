@@ -10,14 +10,19 @@ namespace CiDoctor.Tools;
 /// </summary>
 public static class GitHubTools
 {
-    public static IList<AITool> Create(GitHubSettings settings)
+    /// <summary>Un singur client GitHub, folosit de toate tools-urile Octokit (și de sandbox).</summary>
+    public static IGitHubClient CreateClient(GitHubSettings settings)
     {
         var github = new GitHubClient(new ProductHeaderValue("CiDoctor"))
         {
             Credentials = new Credentials(settings.Token),
         };
         github.SetRequestTimeout(GitHubSettings.RequestTimeout);
+        return github;
+    }
 
+    public static IList<AITool> Create(IGitHubClient github, GitHubSettings settings)
+    {
         var failedRun = new GetFailedRunTool(github, settings);
         var jobLogs = new GetJobLogsTool(github, settings);
 

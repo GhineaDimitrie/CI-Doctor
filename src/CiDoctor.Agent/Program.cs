@@ -1,6 +1,7 @@
 ﻿using System.ClientModel;
 using System.Text.Json;
 using CiDoctor.Agent;
+using CiDoctor.Sandbox;
 using CiDoctor.Tools;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
@@ -59,8 +60,15 @@ catch (Exception ex)
 }
 await using var _ = mcp;
 
-// 3. Agentul (tools Octokit + tools MCP) și sesiunea (istoricul conversației).
-IList<AITool> tools = [.. GitHubTools.Create(github), .. mcp.Tools];
+// 3. Agentul și sesiunea (istoricul conversației).
+//    Tools: Octokit (run-uri, loguri) + MCP (commit-uri, diff, fișiere) + sandbox (rulează testele).
+var githubClient = GitHubTools.CreateClient(github);
+IList<AITool> tools =
+[
+    .. GitHubTools.Create(githubClient, github),
+    .. mcp.Tools,
+    .. SandboxTools.Create(githubClient, github),
+];
 var instructions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Prompts", "SystemPrompt.md"));
 AIAgent agent = AgentFactory.Create(azure, instructions, tools);
 AgentSession session = await agent.CreateSessionAsync();

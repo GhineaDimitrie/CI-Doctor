@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CiDoctor.Tools\CiDoctor.Tools.csproj" />
+    <ProjectReference Include="..\CiDoctor.Sandbox\CiDoctor.Sandbox.csproj" />
   </ItemGroup>
 
 </Project>

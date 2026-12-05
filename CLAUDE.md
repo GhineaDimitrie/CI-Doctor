@@ -98,7 +98,7 @@ OpenAI (pasul 1, le pune el în user-secrets); token GitHub fine-grained limitat
 
 ## Stare curentă
 
-_Actualizat la pasul 4 (2026-12-05)._
+_Actualizat la pasul 5 (2026-12-05)._
 
 - **Gata:** pasul 0. Pasul 1 — `CiDoctor.slnx`, `src/CiDoctor.Agent` (Program.cs, AgentFactory.cs,
   Prompts/SystemPrompt.md); verificat cu Azure: răspuns în streaming, sesiunea ține minte conversația.
@@ -128,7 +128,16 @@ _Actualizat la pasul 4 (2026-12-05)._
   get_commit_diff, `get_file_contents` = read_file (notat în PROPUNERE.md). 23 de teste unitare.
   Verificat live: agentul găsește commit `2a0ca9b`, `DiscountPolicy.cs`, `>=` → `>`; cerere pe alt
   repo → „Access denied”. Explicație pentru Florin: `docs/explicatii/M3-mcp.md`.
-- **Urmează:** pasul 5 — `run_tests_in_sandbox` în Docker (container fără rețea, timeout 120 s).
+- Pasul 5 — `src/CiDoctor.Sandbox`: `run_tests_in_sandbox(gitRef, edits[{path,oldText,newText}], repeat 1–3)`.
+  `RepoSnapshot` (zipball prin Octokit `GetArchive`), `CodeEdits` (oldText unic, interzis tests/ `*.Tests`
+  .github/ `..`, max 3 fișiere, totul-sau-nimic), `DockerSandbox` (imagine `mcr.microsoft.com/dotnet/sdk:10.0`;
+  restore CU rețea în volumul `cidoctor-nuget`; test `--network none --memory 1g --cpus 2 --pids-limit 256
+  --security-opt no-new-privileges`, timeout 120 s cu `docker kill`), `TestOutputParser`, `flakyTests`.
+  Fără retry. `GitHubTools.CreateClient` = un singur client Octokit. 41 de teste unitare (23 + 18).
+  Verificat live: S1 complet (fix `>=`, 10/10 trec, ~85 s), reproducere fără edits (failed), fără rețea,
+  timeout (buclă infinită oprită). Explicații: `docs/explicatii/M1-pas-5-sandbox.md`.
+- **Urmează:** pasul 6 — `create_fix_pr`, `create_issue`, buget de pași (MaximumIterationsPerRequest),
+  răspuns parțial (C2). Token-ul va avea nevoie de Contents/Pull requests/Issues: Read and write.
 - **Decizii luate:**
   - Stack: C# / .NET 10 + MAF + Azure OpenAI; interfață consolă.
   - Pattern de reasoning: ReAct prin invocarea automată de funcții din MAF (fără buclă manuală).
