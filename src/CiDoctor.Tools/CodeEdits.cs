@@ -1,10 +1,10 @@
 using System.ComponentModel;
 
-namespace CiDoctor.Sandbox;
+namespace CiDoctor.Tools;
 
 /// <summary>
 /// O modificare propusă de model: „în fișierul Path, înlocuiește OldText cu NewText”.
-/// Același format va fi folosit de create_fix_pr (pasul 6): fix-ul testat = fix-ul din PR.
+/// Același format e folosit de run_tests_in_sandbox și de create_fix_pr: fix-ul testat = fix-ul din PR.
 /// </summary>
 public sealed class CodeEdit
 {
@@ -28,22 +28,25 @@ public static class CodeEdits
     /// <summary>Peste acest număr de fișiere fix-ul e prea mare: se escaladează la om (C4).</summary>
     public const int MaxFiles = 3;
 
-    /// <returns>null dacă totul a fost aplicat; altfel mesajul de eroare (și nu s-a scris nimic).</returns>
-    public static string? Apply(string repoRoot, IReadOnlyList<CodeEdit> edits)
+    /// <summary>
+    /// Aplică modificările în memorie. <paramref name="readFile"/> primește calea relativă normalizată
+    /// și întoarce conținutul fișierului sau null dacă nu există.
+    /// </summary>
+    /// <returns>Conținutul nou al fiecărui fișier modificat (cheia = calea normalizată) sau o eroare.</returns>
+    public static (IReadOnlyDictionary<string, string>? Files, string? Error) ApplyInMemory(
+        IReadOnlyList<CodeEdit> edits, Func<string, string?> readFile)
     {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (edits.Count == 0)
         {
-            return null;
+            return (result, null);
         }
 
         var files = edits.Select(e => NormalizePath(e.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (files.Count > MaxFiles)
         {
-            return $"The fix touches {files.Count} files; the limit is {MaxFiles}. Such a change must be escalated to a human.";
+            return (null, $"The fix touches {files.Count} files; the limit is {MaxFiles}. Such a change must be escalated to a human.");
         }
-
-        var root = Path.GetFullPath(repoRoot);
-        var pending = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var edit in edits)
         {
@@ -51,43 +54,60 @@ public static class CodeEdits
             var pathError = CheckPath(relative);
             if (pathError is not null)
             {
-                return pathError;
-            }
-
-            var full = Path.GetFullPath(Path.Combine(root, relative));
-            if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            {
-                return $"Path '{edit.Path}' points outside the repository.";
-            }
-            if (!File.Exists(full))
-            {
-                return $"File '{relative}' does not exist at this ref.";
+                return (null, pathError);
             }
             if (string.IsNullOrEmpty(edit.OldText))
             {
-                return $"Edit for '{relative}' has an empty oldText.";
+                return (null, $"Edit for '{relative}' has an empty oldText.");
             }
 
-            var content = pending.TryGetValue(full, out var current) ? current : File.ReadAllText(full);
+            var content = result.TryGetValue(relative, out var current) ? current : readFile(relative);
+            if (content is null)
+            {
+                return (null, $"File '{relative}' does not exist at this ref.");
+            }
+
             var count = CountOccurrences(content, edit.OldText);
             if (count != 1)
             {
-                return count == 0
+                return (null, count == 0
                     ? $"oldText was not found in '{relative}'. Read the file first and copy the text exactly."
-                    : $"oldText appears {count} times in '{relative}'; include more surrounding code so it is unique.";
+                    : $"oldText appears {count} times in '{relative}'; include more surrounding code so it is unique.");
             }
 
-            pending[full] = content.Replace(edit.OldText, edit.NewText, StringComparison.Ordinal);
+            result[relative] = content.Replace(edit.OldText, edit.NewText, StringComparison.Ordinal);
         }
 
-        foreach (var (full, content) in pending)
+        return (result, null);
+    }
+
+    /// <summary>Aplică modificările pe un folder de pe disc (folosit de sandbox).</summary>
+    /// <returns>null dacă totul a fost aplicat; altfel mesajul de eroare (și nu s-a scris nimic).</returns>
+    public static string? Apply(string repoRoot, IReadOnlyList<CodeEdit> edits)
+    {
+        var root = System.IO.Path.GetFullPath(repoRoot);
+
+        string? FullPathOf(string relative)
         {
-            File.WriteAllText(full, content);
+            var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, relative));
+            return full.StartsWith(root + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? full : null;
+        }
+
+        var (files, error) = ApplyInMemory(edits, relative =>
+            FullPathOf(relative) is { } full && File.Exists(full) ? File.ReadAllText(full) : null);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        foreach (var (relative, content) in files!)
+        {
+            File.WriteAllText(FullPathOf(relative)!, content);
         }
         return null;
     }
 
-    /// <summary>Regulile pe cale. Public pentru teste și pentru create_fix_pr (pasul 6).</summary>
+    /// <summary>Regulile pe cale: fără teste, fără .github, fără ieșire din repo.</summary>
     public static string? CheckPath(string relativePath)
     {
         var path = NormalizePath(relativePath);
@@ -114,7 +134,7 @@ public static class CodeEdits
         return null;
     }
 
-    private static string NormalizePath(string path) => (path ?? "").Trim().Replace('\\', '/').TrimStart('/');
+    public static string NormalizePath(string path) => (path ?? "").Trim().Replace('\\', '/').TrimStart('/');
 
     private static int CountOccurrences(string text, string value)
     {

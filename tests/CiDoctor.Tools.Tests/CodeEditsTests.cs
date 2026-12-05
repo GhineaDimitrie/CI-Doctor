@@ -1,6 +1,6 @@
-using CiDoctor.Sandbox;
+using CiDoctor.Tools;
 
-namespace CiDoctor.Sandbox.Tests;
+namespace CiDoctor.Tools.Tests;
 
 public sealed class CodeEditsTests : IDisposable
 {

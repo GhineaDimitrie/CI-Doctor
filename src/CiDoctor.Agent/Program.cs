@@ -61,17 +61,27 @@ catch (Exception ex)
 await using var _ = mcp;
 
 // 3. Agentul și sesiunea (istoricul conversației).
-//    Tools: Octokit (run-uri, loguri) + MCP (commit-uri, diff, fișiere) + sandbox (rulează testele).
+//    Tools: Octokit (run-uri, loguri) + MCP (commit-uri, diff, fișiere) + sandbox (rulează testele)
+//    + tools cu efect (PR, issue). Fiecare e învelit în bugetul de pași (C2).
 var githubClient = GitHubTools.CreateClient(github);
+var verifiedFixes = new VerifiedFixes();
+// Bugetul C2: implicit 12 apeluri / 3 fix-uri; se poate coborî la demo cu Agent:MaxToolCalls (de ex. Agent__MaxToolCalls=3).
+var budget = new StepBudget(
+    int.TryParse(config["Agent:MaxToolCalls"], out var maxCalls) ? maxCalls : StepBudget.DefaultMaxToolCalls,
+    int.TryParse(config["Agent:MaxFixAttempts"], out var maxFixes) ? maxFixes : StepBudget.DefaultMaxFixAttempts);
 IList<AITool> tools =
 [
     .. GitHubTools.Create(githubClient, github),
     .. mcp.Tools,
-    .. SandboxTools.Create(githubClient, github),
+    .. SandboxTools.Create(githubClient, github, verifiedFixes),
+    .. GitHubTools.CreateWriteTools(githubClient, github, verifiedFixes),
 ];
+tools = [.. tools.Cast<AIFunction>().Select(t => new BudgetedFunction(t, budget))];
+
 var instructions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Prompts", "SystemPrompt.md"));
-AIAgent agent = AgentFactory.Create(azure, instructions, tools);
+AIAgent agent = AgentFactory.Create(azure, instructions, tools, budget.MaxModelIterations);
 AgentSession session = await agent.CreateSessionAsync();
+var stepsPerTask = new List<int>();
 
 Console.WriteLine($"CI Doctor pornit (deployment: {azure.Deployment}, repo: {github.Owner}/{github.Repo}).");
 Console.WriteLine($"Tools: {string.Join(", ", tools.Select(t => t.Name))}. Scrie 'exit' ca să ieși.");
@@ -93,6 +103,7 @@ while (true)
     }
 
     WriteColored(ConsoleColor.Green, "CI Doctor: ");
+    budget.Reset(); // o sarcină = un mesaj
 
     try
     {
@@ -130,6 +141,24 @@ while (true)
         // Endpoint greșit sau fără conexiune la internet.
         WriteColored(ConsoleColor.Red, $"\n[Eroare de rețea] {ex.Message}\n");
     }
+
+    // C2: pașii fiecărei sarcini sunt vizibili și se raportează media.
+    if (budget.ToolCalls > 0)
+    {
+        stepsPerTask.Add(budget.ToolCalls);
+    }
+    WriteColored(ConsoleColor.DarkGray,
+        $"[buget] {budget.ToolCalls}/{budget.MaxToolCalls} apeluri de tool, " +
+        $"{budget.FixAttempts}/{budget.MaxFixAttempts} încercări de fix\n");
+    if (budget.Exhausted)
+    {
+        WriteColored(ConsoleColor.Yellow, "[buget] Bugetul a fost atins: răspunsul de mai sus este PARȚIAL.\n");
+    }
+}
+
+if (stepsPerTask.Count > 0)
+{
+    Console.WriteLine($"[buget] Sarcini: {stepsPerTask.Count}, medie: {stepsPerTask.Average():0.0} apeluri de tool/sarcină.");
 }
 
 return 0;

@@ -46,6 +46,60 @@ public class TestOutputParserTests
         Assert.Equal(11, s.Total);
     }
 
+    /// <summary>Output REAL din sandbox (dotnet test --verbosity normal), copiat dintr-o rulare pe main.</summary>
+    [Fact]
+    public void NormalVerbosity_SuccessfulRun_IsParsed()
+    {
+        const string output = """
+              Passed Invoicing.Tests.InvoiceCalculatorTests.Calculate_BelowThreshold_NoDiscount [< 1 ms]
+            [xUnit.net 00:00:00.49]   Finished:    Invoicing.Tests
+              Passed Invoicing.Tests.InvoiceCalculatorTests.Calculate_RoundsVatToTwoDecimals_AwayFromZero [< 1 ms]
+
+            Test Run Successful.
+            Total tests: 10
+                 Passed: 10
+             Total time: 1.5005 Seconds
+                 3>Done Building Project "/src/tests/Invoicing.Tests/Invoicing.Tests.csproj" (VSTest target(s)).
+
+            Build succeeded.
+                0 Warning(s)
+                0 Error(s)
+            """;
+
+        var s = TestOutputParser.Parse(output);
+
+        Assert.True(s.Completed);
+        Assert.Equal(10, s.Total);
+        Assert.Equal(10, s.Passed);
+        Assert.Equal(0, s.Failed);
+        Assert.Empty(s.FailedTests);
+    }
+
+    [Fact]
+    public void NormalVerbosity_FailedRun_IsParsed()
+    {
+        const string output = """
+            [xUnit.net 00:00:00.46]     Invoicing.Tests.InvoiceCalculatorTests.Calculate_ExactlyAtThreshold_AppliesDiscount [FAIL]
+              Failed Invoicing.Tests.InvoiceCalculatorTests.Calculate_ExactlyAtThreshold_AppliesDiscount [12 ms]
+              Error Message:
+               Assert.Equal() Failure: Values differ
+              Passed Invoicing.Tests.LineItemTests.Total_IsQuantityTimesUnitPrice [3 ms]
+
+            Test Run Failed.
+            Total tests: 10
+                 Passed: 9
+                 Failed: 1
+             Total time: 1.2 Seconds
+            """;
+
+        var s = TestOutputParser.Parse(output);
+
+        Assert.True(s.Completed);
+        Assert.Equal(1, s.Failed);
+        Assert.Equal(9, s.Passed);
+        Assert.Equal(["Invoicing.Tests.InvoiceCalculatorTests.Calculate_ExactlyAtThreshold_AppliesDiscount"], s.FailedTests);
+    }
+
     [Fact]
     public void BuildError_IsNotCompleted_AndErrorIsExtracted()
     {

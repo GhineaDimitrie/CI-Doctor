@@ -21,6 +21,7 @@ public static class GitHubTools
         return github;
     }
 
+    /// <summary>Tools de citire: run-uri și loguri.</summary>
     public static IList<AITool> Create(IGitHubClient github, GitHubSettings settings)
     {
         var failedRun = new GetFailedRunTool(github, settings);
@@ -30,6 +31,19 @@ public static class GitHubTools
         [
             AIFunctionFactory.Create(failedRun.GetFailedRunAsync, name: GetFailedRunTool.Name),
             AIFunctionFactory.Create(jobLogs.GetJobLogsAsync, name: GetJobLogsTool.Name),
+        ];
+    }
+
+    /// <summary>Tools cu efect: Pull Request (doar cu fix verificat) și issue de escaladare.</summary>
+    public static IList<AITool> CreateWriteTools(IGitHubClient github, GitHubSettings settings, VerifiedFixes verified)
+    {
+        var fixPr = new CreateFixPrTool(github, settings, verified);
+        var issue = new CreateIssueTool(github, settings);
+
+        return
+        [
+            AIFunctionFactory.Create(fixPr.CreateAsync, name: CreateFixPrTool.Name),
+            AIFunctionFactory.Create(issue.CreateAsync, name: CreateIssueTool.Name),
         ];
     }
 }

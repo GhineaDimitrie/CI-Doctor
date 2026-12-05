@@ -38,6 +38,27 @@ public static class GitHubCall
         }
     }
 
+    /// <summary>
+    /// Pentru tools cu EFECT (PR, issue): o singură încercare, fără retry. Dacă ar fi reîncercate după un
+    /// timeout, acțiunea s-ar putea face de două ori (două PR-uri). Excepțiile devin ToolResult.
+    /// </summary>
+    public static async Task<ToolResult> WriteOnceAsync(Func<Task<ToolResult>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (Exception ex)
+        {
+            var failure = ToFailure(ex, attemptsMade: 1);
+            return failure with
+            {
+                Retryable = false,
+                Error = failure.Error + " The action may have been partially applied; do not repeat it, report it instead.",
+            };
+        }
+    }
+
     /// <summary>Tranzitoriu = poate merge dacă încerci din nou: limită de rată, eroare de server, timeout, rețea.</summary>
     public static bool IsTransient(Exception ex) => ex switch
     {

@@ -7,12 +7,11 @@ using OpenAI.Chat; // aici e extensia AsAIAgent(ChatClient) din Microsoft.Agents
 namespace CiDoctor.Agent;
 
 /// <summary>
-/// Singurul loc în care se construiește agentul. Pașii următori adaugă aici
-/// bugetul de iterații (C2) și aprobarea (C4).
+/// Singurul loc în care se construiește agentul. Pasul 7 adaugă aici aprobarea (C4).
 /// </summary>
 public static class AgentFactory
 {
-    public static AIAgent Create(AzureOpenAISettings settings, string instructions, IList<AITool> tools)
+    public static AIAgent Create(AzureOpenAISettings settings, string instructions, IList<AITool> tools, int maxIterations = 40)
     {
         // Azure OpenAI expune un API compatibil OpenAI la <resursa>/openai/v1/,
         // deci folosim clientul OpenAI standard, autentificat cu cheia Azure.
@@ -22,9 +21,17 @@ public static class AgentFactory
 
         // Cu tools, MAF face singur bucla ReAct: model → apel de tool → rezultat → model ...
         // Noi NU scriem altă buclă peste ea.
-        return client
+        var agent = client
             .GetChatClient(settings.Deployment)
             .AsAIAgent(instructions: instructions, name: "CIDoctor", tools: tools);
+
+        // C2: limita de tururi a buclei MAF (implicit 40). Bugetul principal (12 apeluri de tool,
+        // 3 încercări de fix) e numărat separat de StepBudget; aceasta e a doua plasă de siguranță.
+        var functionInvoker = agent.GetService<FunctionInvokingChatClient>()
+            ?? throw new InvalidOperationException("The MAF agent has no FunctionInvokingChatClient; the step budget cannot be applied.");
+        functionInvoker.MaximumIterationsPerRequest = maxIterations;
+
+        return agent;
     }
 }
 

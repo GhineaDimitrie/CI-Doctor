@@ -8,7 +8,7 @@ namespace CiDoctor.Sandbox;
 /// Tool-ul run_tests_in_sandbox: descarcă codul la un ref, aplică fix-ul propus de model și rulează
 /// testele într-un container fără rețea. Fără retry: o rulare de teste nu e o eroare tranzitorie.
 /// </summary>
-public sealed class RunTestsInSandboxTool(IGitHubClient github, GitHubSettings settings, DockerSandbox sandbox)
+public sealed class RunTestsInSandboxTool(IGitHubClient github, GitHubSettings settings, DockerSandbox sandbox, VerifiedFixes verified)
 {
     public const string Name = "run_tests_in_sandbox";
     public const int MaxRepeat = 3;
@@ -112,11 +112,21 @@ public sealed class RunTestsInSandboxTool(IGitHubClient github, GitHubSettings s
                 .Where(t => failedPerRun.Any(f => !f.Contains(t)))
                 .ToArray();
 
+            // Un fix cu toate testele verzi devine eligibil pentru create_fix_pr (exact acest fix, pe acest commit).
+            var commit = CommitFromSnapshotFolder(sourceDir);
+            var verifiedForPr = allPassed && edits.Length > 0 && flaky.Length == 0 && commit is not null;
+            if (verifiedForPr)
+            {
+                verified.Register(gitRef, edits, commit!);
+            }
+
             return ToolResult.Success(new
             {
                 gitRef,
+                testedCommit = commit,
                 editsApplied = edits.Length,
                 allPassed,
+                verifiedForPullRequest = verifiedForPr,
                 flakyTests = flaky,
                 runs,
                 failureOutput = failureExcerpt,
@@ -126,6 +136,14 @@ public sealed class RunTestsInSandboxTool(IGitHubClient github, GitHubSettings s
         {
             TryDelete(workDir);
         }
+    }
+
+    /// <summary>Arhiva GitHub are folderul rădăcină „owner-repo-&lt;sha scurt&gt;”; extragem sha-ul.</summary>
+    public static string? CommitFromSnapshotFolder(string sourceDir)
+    {
+        var name = Path.GetFileName(sourceDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var sha = name[(name.LastIndexOf('-') + 1)..];
+        return sha.Length >= 7 && sha.All(Uri.IsHexDigit) ? sha : null;
     }
 
     private static void TryDelete(string dir)

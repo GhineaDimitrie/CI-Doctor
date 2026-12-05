@@ -98,7 +98,7 @@ OpenAI (pasul 1, le pune el în user-secrets); token GitHub fine-grained limitat
 
 ## Stare curentă
 
-_Actualizat la pasul 5 (2026-12-05)._
+_Actualizat la pasul 6 (2026-12-05)._
 
 - **Gata:** pasul 0. Pasul 1 — `CiDoctor.slnx`, `src/CiDoctor.Agent` (Program.cs, AgentFactory.cs,
   Prompts/SystemPrompt.md); verificat cu Azure: răspuns în streaming, sesiunea ține minte conversația.
@@ -136,8 +136,18 @@ _Actualizat la pasul 5 (2026-12-05)._
   Fără retry. `GitHubTools.CreateClient` = un singur client Octokit. 41 de teste unitare (23 + 18).
   Verificat live: S1 complet (fix `>=`, 10/10 trec, ~85 s), reproducere fără edits (failed), fără rețea,
   timeout (buclă infinită oprită). Explicații: `docs/explicatii/M1-pas-5-sandbox.md`.
-- **Urmează:** pasul 6 — `create_fix_pr`, `create_issue`, buget de pași (MaximumIterationsPerRequest),
-  răspuns parțial (C2). Token-ul va avea nevoie de Contents/Pull requests/Issues: Read and write.
+- Pasul 6 — `create_fix_pr(baseBranch, edits, title, body)` și `create_issue(title, body)` în `CiDoctor.Tools`
+  (fără retry: `GitHubCall.WriteOnceAsync`). `VerifiedFixes`: PR doar pentru exact fix-ul trecut în sandbox
+  (același ref, aceleași edits, același commit), o singură dată. Branch `ci-doctor/fix-<slug>-<timestamp>`,
+  etichete `ci-doctor` / `needs-human`. `CodeEdits` mutat din Sandbox în Tools. Buget C2: `StepBudget` +
+  `BudgetedFunction` (12 apeluri, 3 fix-uri; `create_issue` permis după epuizare; `[RĂSPUNS PARȚIAL]`),
+  configurabil cu `Agent:MaxToolCalls` / `Agent:MaxFixAttempts`; `MaximumIterationsPerRequest` = buget + 3.
+  Bug reparat: `TestOutputParser` nu înțelegea `--verbosity normal` (totul ieșea „build-failed”).
+  Repo demo: branch `bug/s3-flaky` (test cu `Random`, commit `3cedc84`), ruleset `protect-main` (fără push
+  direct/ștergere pe main, fără bypass → și noi schimbăm main doar prin PR). Token: Actions R,
+  Contents/Pull requests/Issues RW. Verificat live: S1 → PR #1 (CI verde, 7 apeluri), S3 → flaky → issue #2,
+  buget 3 → issue #3 + răspuns parțial. 53 + 9 teste unitare. Explicații: `docs/explicatii/M1-pas-6.md`.
+- **Urmează:** pasul 7 — `merge_pr` cu aprobare nativă MAF, respingere cu motiv, escaladare, metrici (C4, M2).
 - **Decizii luate:**
   - Stack: C# / .NET 10 + MAF + Azure OpenAI; interfață consolă.
   - Pattern de reasoning: ReAct prin invocarea automată de funcții din MAF (fără buclă manuală).
