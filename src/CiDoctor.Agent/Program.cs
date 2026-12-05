@@ -43,14 +43,32 @@ var github = new GitHubSettings(
     config["GitHub:Repo"]!.Trim(),
     config["GitHub:Token"]!.Trim());
 
-// 2. Agentul (cu tools) și sesiunea (istoricul conversației).
+// 2. GitHub MCP Server (în Docker): list_commits, get_commit, get_file_contents.
+//    'await using' → la ieșirea din program containerul se oprește.
+Console.WriteLine("Pornesc GitHub MCP Server în Docker...");
+GitHubMcp mcp;
+try
+{
+    mcp = await GitHubMcp.StartAsync(github);
+}
+catch (Exception ex)
+{
+    WriteColored(ConsoleColor.Red, $"Nu pot porni GitHub MCP Server: {ex.Message}\n");
+    Console.WriteLine("Verifică dacă Docker Desktop rulează (docker version) și dacă imaginea se poate descărca.");
+    return 1;
+}
+await using var _ = mcp;
+
+// 3. Agentul (tools Octokit + tools MCP) și sesiunea (istoricul conversației).
+IList<AITool> tools = [.. GitHubTools.Create(github), .. mcp.Tools];
 var instructions = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Prompts", "SystemPrompt.md"));
-AIAgent agent = AgentFactory.Create(azure, instructions, GitHubTools.Create(github));
+AIAgent agent = AgentFactory.Create(azure, instructions, tools);
 AgentSession session = await agent.CreateSessionAsync();
 
-Console.WriteLine($"CI Doctor pornit (deployment: {azure.Deployment}, repo: {github.Owner}/{github.Repo}). Scrie 'exit' ca să ieși.");
+Console.WriteLine($"CI Doctor pornit (deployment: {azure.Deployment}, repo: {github.Owner}/{github.Repo}).");
+Console.WriteLine($"Tools: {string.Join(", ", tools.Select(t => t.Name))}. Scrie 'exit' ca să ieși.");
 
-// 3. Bucla de chat a consolei. NU e o buclă ReAct: o iterație = o întrebare de la om.
+// 4. Bucla de chat a consolei. NU e o buclă ReAct: o iterație = o întrebare de la om.
 //    Iterațiile model ↔ tools le face MAF în interiorul RunStreamingAsync.
 while (true)
 {

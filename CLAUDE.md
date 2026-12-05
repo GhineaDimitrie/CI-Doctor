@@ -98,7 +98,7 @@ OpenAI (pasul 1, le pune el în user-secrets); token GitHub fine-grained limitat
 
 ## Stare curentă
 
-_Actualizat la pasul 1 (2026-12-04)._
+_Actualizat la pasul 4 (2026-12-05)._
 
 - **Gata:** pasul 0. Pasul 1 — `CiDoctor.slnx`, `src/CiDoctor.Agent` (Program.cs, AgentFactory.cs,
   Prompts/SystemPrompt.md); verificat cu Azure: răspuns în streaming, sesiunea ține minte conversația.
@@ -119,7 +119,16 @@ _Actualizat la pasul 1 (2026-12-04)._
   rețea). Consola afișează `[tool] ...` și `[rezultat] ...` în streaming. Verificat end-to-end pe
   `bug/s1-discount`: agentul găsește testul, Expected 100 / Actual 0 și bănuiește pragul de reducere.
   Token GitHub `GitHub:Token` în user-secrets: fine-grained, doar `ci-doctor-demo`, Actions: Read.
-- **Urmează:** pasul 4 — GitHub MCP Server (Docker): list_commits, get_commit_diff, read_file (C8, M3).
+- Pasul 4 — GitHub MCP Server `ghcr.io/github/github-mcp-server:v2.3.0` în Docker, prin stdio
+  (`ModelContextProtocol` 2.4.1, `McpClient.CreateAsync(new StdioClientTransport(...))`). Flaguri:
+  `stdio --read-only --tools=list_commits,get_commit,get_file_contents` (NU `--toolsets`: se adună
+  cu `--tools` → 14 tools). Token prin env var. `GitHubMcp.cs` (pornire, filtrare, dispose),
+  `McpToolGuard.cs` (DelegatingAIFunction: owner/repo forțat, timeout 15 s, extrage doar textul din
+  plicul MCP, max 12k caractere, ToolResult). Numele reale: `get_commit` + `detail: "full_patch"` =
+  get_commit_diff, `get_file_contents` = read_file (notat în PROPUNERE.md). 23 de teste unitare.
+  Verificat live: agentul găsește commit `2a0ca9b`, `DiscountPolicy.cs`, `>=` → `>`; cerere pe alt
+  repo → „Access denied”. Explicație pentru Florin: `docs/explicatii/M3-mcp.md`.
+- **Urmează:** pasul 5 — `run_tests_in_sandbox` în Docker (container fără rețea, timeout 120 s).
 - **Decizii luate:**
   - Stack: C# / .NET 10 + MAF + Azure OpenAI; interfață consolă.
   - Pattern de reasoning: ReAct prin invocarea automată de funcții din MAF (fără buclă manuală).

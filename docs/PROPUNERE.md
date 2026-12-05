@@ -51,6 +51,10 @@ Datele sunt ale noastre: un repo demo .NET stricat intenționat (`GhineaDimitrie
 | merge_pr | merge, doar cu aprobare umană | GitHub REST | efect | S1 |
 | create_issue | issue cu analiza, pentru escaladare | GitHub REST | efect | S3 |
 
+> **Notă de implementare (pasul 4):** în GitHub MCP Server (v2.3.0) tools-urile de citire se numesc
+> `list_commits`, `get_commit` (cu `detail: "full_patch"` = diff-ul, adică „get_commit_diff”) și
+> `get_file_contents` („read_file”). Folosim numele reale ale serverului; funcționalitatea e cea din tabel.
+
 Reguli comune pentru toate tools:
 - `[Description]` pe metodă și parametri;
 - validarea argumentelor în cod;
