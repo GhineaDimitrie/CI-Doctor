@@ -76,4 +76,15 @@ public class ValidationAndRetryTests
         Assert.Equal(1, calls);
         Assert.Contains("404", result.Error);
     }
+
+    [Theory]
+    [InlineData("ci-doctor/fix-demo-s1-2-20261205-153846", true)]
+    [InlineData("bug/s1-discount", false)]
+    [InlineData("main", false)]
+    [InlineData("feature/ci-doctor/x", false)]
+    [InlineData(null, false)]
+    public void IsAgentBranch(string? branch, bool expected)
+    {
+        Assert.Equal(expected, GetFailedRunTool.IsAgentBranch(branch));
+    }
 }
